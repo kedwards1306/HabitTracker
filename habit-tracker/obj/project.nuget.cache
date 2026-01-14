@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "/xk84hg3DuQ=",
+  "success": true,
+  "projectFilePath": "/home/alexeddy/repos/HabitTracker/habit-tracker/habit-tracker.csproj",
+  "expectedPackageFiles": [
+    "/home/alexeddy/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.0/microsoft.aspnetcore.app.ref.10.0.0.nupkg.sha512"
+  ],
+  "logs": []
+}
