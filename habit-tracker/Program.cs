@@ -1,124 +1,231 @@
-﻿// See https://aka.ms/new-console-template for more information
-using System;
-using System.Data;
+﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
-using Microsoft.VisualBasic.FileIO;
-
 
 namespace habit_tracker
 {
-    class Program
+    public class Program
     {
-         static string connectionString = @"Data Source=habit-Tracker.db";
+        static string connectionString = @"Data Source=habit-Tracker.db";
+
         static void Main(string[] args)
         {
-    
             using (var connection = new SqliteConnection(connectionString))
             {
                 connection.Open();
                 var tableCmd = connection.CreateCommand();
 
+                tableCmd.CommandText =
+                    @"CREATE TABLE IF NOT EXISTS habits(
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Name TEXT NOT NULL,
+                        Unit TEXT NOT NULL
+                    )";
+                tableCmd.ExecuteNonQuery();
 
                 tableCmd.CommandText =
-                    @"CREATE TABLE IF NOT EXISTS drinking_water(
+                    @"CREATE TABLE IF NOT EXISTS habit_logs(
                         Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        Date TEXT,
-                        Quantity INTEGER
-                        )";
+                        HabitId INTEGER NOT NULL,
+                        Date TEXT NOT NULL,
+                        Quantity INTEGER NOT NULL,
+                        FOREIGN KEY (HabitId) REFERENCES habits(Id)
+                    )";
                 tableCmd.ExecuteNonQuery();
 
                 connection.Close();
             }
-            GetUserInput();
 
+            SeedData();
+            GetUserInput();
         }
+
+        // ─── SEEDING ──────────────────────────────────────────────────────────
+
+        static void SeedData()
+        {
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+
+                var checkCmd = connection.CreateCommand();
+                checkCmd.CommandText = "SELECT COUNT(*) FROM habits";
+                int count = Convert.ToInt32(checkCmd.ExecuteScalar());
+                if (count > 0) return;
+
+                var habits = new List<(string Name, string Unit)>
+                {
+                    ("Drinking Water", "Glasses"),
+                    ("Running",        "Kilometers"),
+                    ("Reading",        "Pages"),
+                    ("Sleep",          "Hours"),
+                    ("Meditation",     "Minutes")
+                };
+
+                foreach (var habit in habits)
+                {
+                    var cmd = connection.CreateCommand();
+                    cmd.CommandText = "INSERT INTO habits(Name, Unit) VALUES(@name, @unit)";
+                    cmd.Parameters.AddWithValue("@name", habit.Name);
+                    cmd.Parameters.AddWithValue("@unit", habit.Unit);
+                    cmd.ExecuteNonQuery();
+                }
+
+                var habitIds = new List<int>();
+                var getIdsCmd = connection.CreateCommand();
+                getIdsCmd.CommandText = "SELECT Id FROM habits";
+                var reader = getIdsCmd.ExecuteReader();
+                while (reader.Read())
+                    habitIds.Add(reader.GetInt32(0));
+                reader.Close();
+
+                var random = new Random();
+                for (int i = 0; i < 100; i++)
+                {
+                    int randomHabitId = habitIds[random.Next(habitIds.Count)];
+                    int daysAgo = random.Next(0, 365);
+                    string date = DateTime.Today.AddDays(-daysAgo).ToString("dd-MM-yy");
+                    int quantity = random.Next(1, 21);
+
+                    var insertLogCmd = connection.CreateCommand();
+                    insertLogCmd.CommandText =
+                        "INSERT INTO habit_logs(HabitId, Date, Quantity) VALUES(@habitId, @date, @quantity)";
+                    insertLogCmd.Parameters.AddWithValue("@habitId", randomHabitId);
+                    insertLogCmd.Parameters.AddWithValue("@date", date);
+                    insertLogCmd.Parameters.AddWithValue("@quantity", quantity);
+                    insertLogCmd.ExecuteNonQuery();
+                }
+
+                Console.WriteLine("Database seeded with 5 habits and 100 log entries! Press any key to continue.");
+                Console.ReadKey();
+            }
+        }
+
+        // ─── MENUS ────────────────────────────────────────────────────────────
 
         static void GetUserInput()
         {
-            Console.Clear();
             bool closeApp = false;
-            while(closeApp == false)
+            while (!closeApp)
             {
+                Console.Clear();
                 Console.WriteLine("\n\nMAIN MENU");
                 Console.WriteLine("\nWhat would you like to do?");
-                Console.WriteLine("\nType 0 to close applications.");
-                Console.WriteLine("Type 1 to View All Records.");
-                Console.WriteLine("Type 2 ro Insert Record.");
-                Console.WriteLine("Type 3 to Delete Record.");
-                Console.WriteLine("Type 4 to Update Record.");
+                Console.WriteLine("\nType 0 to close application.");
+                Console.WriteLine("Type 1 to Manage Habits.");
+                Console.WriteLine("Type 2 to Manage Logs.");
                 Console.WriteLine("--------------------------------------\n");
 
-                string command = Console.ReadLine();
-
-
-                switch (command)
+                switch (Console.ReadLine())
                 {
                     case "0":
                         Console.WriteLine("\nGoodbye");
                         closeApp = true;
                         break;
                     case "1":
-                        GetAllRecords();
+                        HabitMenu();
                         break;
                     case "2":
-                        Insert();
-                        break;
-                    case "3":
-                        Delete();
-                        break;
-                    case "4":
-                        Update();
+                        LogMenuPickHabit();
                         break;
                     default:
-                        Console.WriteLine("\nInvalid Command. Please type a number from 0 to 4.\n");
+                        Console.WriteLine("\nInvalid Command. Please type a number from 0 to 2.\n");
+                        Console.ReadKey();
                         break;
-
                 }
             }
         }
 
-        private static void Insert()
+        static void HabitMenu()
         {
-            string date = GetDateInput();
-
-            int quantity = GetNumberInput("\n\n Please insert number of glasses or other measure of your choice (no decimals allowed)\n");
-         
-            using (var connection = new SqliteConnection(connectionString))
+            bool back = false;
+            while (!back)
             {
-                connection.Open();
-                var tableCmd = connection.CreateCommand();
-                tableCmd.CommandText = 
-                "INSERT INTO drinking_water(date, quantity) VALUES(@date, @quantity)";
-                tableCmd.Parameters.AddWithValue("@date", date);
-                tableCmd.Parameters.AddWithValue("@quantity", quantity);
-                tableCmd.ExecuteNonQuery();
+                Console.Clear();
+                Console.WriteLine("MANAGE HABITS");
+                Console.WriteLine("0 - Back");
+                Console.WriteLine("1 - View All Habits");
+                Console.WriteLine("2 - Create Habit");
+                Console.WriteLine("3 - Update Habit");
+                Console.WriteLine("4 - Delete Habit");
+                Console.WriteLine("──────────────────");
 
-                connection.Close();
+                switch (Console.ReadLine())
+                {
+                    case "0": back = true; break;
+                    case "1": GetAllRecords(); break;
+                    case "2": CreateHabit(); break;
+                    case "3": UpdateHabit(); break;
+                    case "4": DeleteHabit(); break;
+                    default:
+                        Console.WriteLine("Invalid option. Press any key to try again.");
+                        Console.ReadKey();
+                        break;
+                }
             }
         }
-        internal static string GetDateInput()
+
+        static void LogMenuPickHabit()
         {
-            Console.WriteLine("\n Please insert the date: (Format: dd-mm-yy). Type 0 to return to main menu");
+            var habits = GetAllHabits();
 
-            string dateInput = Console.ReadLine();
-            if (dateInput == "0") GetUserInput();
+            if (habits.Count == 0)
+            {
+                Console.WriteLine("\nNo habits found. Please create a habit first. Press any key to go back.");
+                Console.ReadKey();
+                return;
+            }
 
-            return dateInput;
+            Console.Clear();
+            Console.WriteLine("SELECT A HABIT");
+            foreach (var h in habits)
+                Console.WriteLine($"{h.Id} - {h.Name} ({h.Unit})");
+            Console.WriteLine("──────────────────");
+
+            if (!int.TryParse(Console.ReadLine(), out int habitId) ||
+                !habits.Exists(h => h.Id == habitId))
+            {
+                Console.WriteLine("Invalid selection. Press any key to go back.");
+                Console.ReadKey();
+                return;
+            }
+
+            var selectedHabit = habits.Find(h => h.Id == habitId);
+            LogMenu(selectedHabit);
         }
 
-        internal static int GetNumberInput(string message)
+        static void LogMenu(Habits habit)
         {
-            Console.WriteLine(message);
+            bool back = false;
+            while (!back)
+            {
+                Console.Clear();
+                Console.WriteLine($"MANAGE LOGS — {habit.Name} ({habit.Unit})");
+                Console.WriteLine("0 - Back");
+                Console.WriteLine("1 - View All Logs");
+                Console.WriteLine("2 - Insert Log");
+                Console.WriteLine("3 - Update Log");
+                Console.WriteLine("4 - Delete Log");
+                Console.WriteLine("──────────────────");
 
-            string numberInput = Console.ReadLine();
-
-            if (numberInput == "0") GetUserInput();
-
-            int finalInput = Convert.ToInt32(numberInput);
-            return finalInput;
+                switch (Console.ReadLine())
+                {
+                    case "0": back = true; break;
+                    case "1": ViewAllLogs(habit); break;
+                    case "2": Insert(habit); break;
+                    case "3": Update(habit); break;
+                    case "4": Delete(habit); break;
+                    default:
+                        Console.WriteLine("Invalid option. Press any key to try again.");
+                        Console.ReadKey();
+                        break;
+                }
+            }
         }
+
+        // ─── HABIT CRUD ───────────────────────────────────────────────────────
+
         private static void GetAllRecords()
         {
             Console.Clear();
@@ -126,109 +233,333 @@ namespace habit_tracker
             {
                 connection.Open();
                 var tableCmd = connection.CreateCommand();
-                tableCmd.CommandText = 
-                $"SELECT * FROM drinking_water ";
+                tableCmd.CommandText = "SELECT Id, Name, Unit FROM habits";
 
-                List<DrinkingWater> tableData = new();
-
+                var habits = new List<Habits>();
                 SqliteDataReader reader = tableCmd.ExecuteReader();
 
                 if (reader.HasRows)
                 {
                     while (reader.Read())
                     {
-                        tableData.Add(
-                            new DrinkingWater
-                            {
-                                Id = reader.GetInt32(0),
-                                Date = DateTime.ParseExact(reader.GetString(1), "dd-MM-yy", new CultureInfo("en-us") ),
-                                Quantity = reader.GetInt32(2)
-
-
-                            }); 
+                        habits.Add(new Habits
+                        {
+                            Id = reader.GetInt32(0),
+                            Name = reader.GetString(1),
+                            Unit = reader.GetString(2)
+                        });
                     }
                 }
                 else
                 {
                     Console.WriteLine("No rows found");
                 }
+
                 connection.Close();
                 Console.WriteLine("----------------------------------\n");
-                foreach(var dw in tableData)
-                {
-                    Console.WriteLine($"{dw.Id} - {dw.Date.ToString("dd-MM-yy")} - Quantity: {dw.Quantity}");
-
-                }
+                foreach (var h in habits)
+                    Console.WriteLine($"{h.Id} - {h.Name} | Unit: {h.Unit}");
                 Console.WriteLine("-----------------------------------\n");
-
             }
+            Console.ReadKey();
         }
 
-        private static void Delete()
+        static void CreateHabit()
         {
             Console.Clear();
+            Console.Write("Enter habit name: ");
+            string name = Console.ReadLine();
+
+            Console.Write("Enter unit of measurement (e.g. glasses, km, pages): ");
+            string unit = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(unit))
+            {
+                Console.WriteLine("Name and unit cannot be empty. Press any key to go back.");
+                Console.ReadKey();
+                return;
+            }
+
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+                var cmd = connection.CreateCommand();
+                cmd.CommandText = "INSERT INTO habits(Name, Unit) VALUES(@name, @unit)";
+                cmd.Parameters.AddWithValue("@name", name);
+                cmd.Parameters.AddWithValue("@unit", unit);
+                cmd.ExecuteNonQuery();
+            }
+
+            Console.WriteLine($"\nHabit '{name}' created! Press any key to continue.");
+            Console.ReadKey();
+        }
+
+        internal static void UpdateHabit()
+        {
             GetAllRecords();
-            var recordId = GetNumberInput("\n\n please type the id of the record you want to delete");
+            Console.Write("Enter the Id of the habit to update: ");
+
+            if (!int.TryParse(Console.ReadLine(), out int id))
+            {
+                Console.WriteLine("Invalid Id. Press any key to go back.");
+                Console.ReadKey();
+                return;
+            }
+
+            Console.Write("New habit name: ");
+            string name = Console.ReadLine();
+
+            Console.Write("New unit of measurement: ");
+            string unit = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(unit))
+            {
+                Console.WriteLine("Name and unit cannot be empty. Press any key to go back.");
+                Console.ReadKey();
+                return;
+            }
+
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+                var cmd = connection.CreateCommand();
+                cmd.CommandText = "UPDATE habits SET Name = @name, Unit = @unit WHERE Id = @id";
+                cmd.Parameters.AddWithValue("@name", name);
+                cmd.Parameters.AddWithValue("@unit", unit);
+                cmd.Parameters.AddWithValue("@id", id);
+                int rows = cmd.ExecuteNonQuery();
+
+                Console.WriteLine(rows == 0 ? "Habit not found." : "Habit updated!");
+            }
+            Console.ReadKey();
+        }
+
+        private static void DeleteHabit()
+        {
+            GetAllRecords();
+            Console.Write("Enter the Id of the habit to delete (this will also delete all its logs): ");
+
+            if (!int.TryParse(Console.ReadLine(), out int id))
+            {
+                Console.WriteLine("Invalid Id. Press any key to go back.");
+                Console.ReadKey();
+                return;
+            }
+
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+
+                var deleteLogsCmd = connection.CreateCommand();
+                deleteLogsCmd.CommandText = "DELETE FROM habit_logs WHERE HabitId = @id";
+                deleteLogsCmd.Parameters.AddWithValue("@id", id);
+                deleteLogsCmd.ExecuteNonQuery();
+
+                var deleteHabitCmd = connection.CreateCommand();
+                deleteHabitCmd.CommandText = "DELETE FROM habits WHERE Id = @id";
+                deleteHabitCmd.Parameters.AddWithValue("@id", id);
+                int rows = deleteHabitCmd.ExecuteNonQuery();
+
+                Console.WriteLine(rows == 0 ? "Habit not found." : "Habit and all its logs deleted!");
+            }
+            Console.ReadKey();
+        }
+
+        // ─── LOG CRUD ─────────────────────────────────────────────────────────
+
+        static void ViewAllLogs(Habits habit)
+        {
+            Console.Clear();
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+                var cmd = connection.CreateCommand();
+                cmd.CommandText =
+                    "SELECT Id, Date, Quantity FROM habit_logs WHERE HabitId = @habitId ORDER BY Date DESC";
+                cmd.Parameters.AddWithValue("@habitId", habit.Id);
+
+                var reader = cmd.ExecuteReader();
+                Console.WriteLine("──────────────────");
+
+                bool hasRows = false;
+                while (reader.Read())
+                {
+                    hasRows = true;
+                    Console.WriteLine($"Id: {reader.GetInt32(0)} | Date: {reader.GetString(1)} | {habit.Unit}: {reader.GetInt32(2)}");
+                }
+
+                if (!hasRows) Console.WriteLine("No logs found.");
+                Console.WriteLine("──────────────────");
+            }
+            Console.ReadKey();
+        }
+
+        private static void Insert(Habits habit)
+        {
+            string date = GetDateInput();
+            if (date == null) return;
+
+            int quantity = GetNumberInput($"Enter quantity in {habit.Unit}:");
+            if (quantity == -1) return;
 
             using (var connection = new SqliteConnection(connectionString))
             {
                 connection.Open();
                 var tableCmd = connection.CreateCommand();
+                tableCmd.CommandText =
+                    "INSERT INTO habit_logs(HabitId, Date, Quantity) VALUES(@habitId, @date, @quantity)";
+                tableCmd.Parameters.AddWithValue("@habitId", habit.Id);
+                tableCmd.Parameters.AddWithValue("@date", date);
+                tableCmd.Parameters.AddWithValue("@quantity", quantity);
+                tableCmd.ExecuteNonQuery();
 
-                tableCmd.CommandText =  "DELETE from drinking_water WHERE Id = @id";
-                tableCmd.Parameters.AddWithValue("@id", recordId);
-                int rowCount = tableCmd.ExecuteNonQuery();
-
-                if (rowCount == 0)
-                {
-                    Console.WriteLine($"\nRecord with Id {recordId} doesn't exists. \n\n");
-                    Delete();
-                }
+                connection.Close();
             }
-            Console.WriteLine($"\nRecord with Id {recordId} was deleted. \n");
-            GetUserInput();
+
+            Console.WriteLine("Log inserted! Press any key to continue.");
+            Console.ReadKey();
         }
 
-        internal static void Update()
+        private static void Delete(Habits habit)
         {
-              GetAllRecords();
+            Console.Clear();
+            ViewAllLogs(habit);
+            Console.Write("Enter the Id of the log to delete: ");
 
-            var recordId = GetNumberInput("\n\nPlease type Id of the record would like to update. Type 0 to return to main manu.\n\n");
+            if (!int.TryParse(Console.ReadLine(), out int id))
+            {
+                Console.WriteLine("Invalid Id. Press any key to go back.");
+                Console.ReadKey();
+                return;
+            }
+
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+                var cmd = connection.CreateCommand();
+                cmd.CommandText =
+                    "DELETE FROM habit_logs WHERE Id = @id AND HabitId = @habitId";
+                cmd.Parameters.AddWithValue("@id", id);
+                cmd.Parameters.AddWithValue("@habitId", habit.Id);
+                int rows = cmd.ExecuteNonQuery();
+
+                Console.WriteLine(rows == 0 ? "Log not found." : "Log deleted!");
+            }
+            Console.ReadKey();
+        }
+
+        internal static void Update(Habits habit)
+        {
+            ViewAllLogs(habit);
+            Console.Write("Enter the Id of the log to update: ");
+
+            if (!int.TryParse(Console.ReadLine(), out int id))
+            {
+                Console.WriteLine("Invalid Id. Press any key to go back.");
+                Console.ReadKey();
+                return;
+            }
 
             using (var connection = new SqliteConnection(connectionString))
             {
                 connection.Open();
 
                 var checkCmd = connection.CreateCommand();
-                checkCmd.CommandText = $"SELECT EXISTS(SELECT 1 FROM drinking_water WHERE Id = {recordId})";
-                int checkQuery = Convert.ToInt32(checkCmd.ExecuteScalar());
+                checkCmd.CommandText =
+                    "SELECT COUNT(*) FROM habit_logs WHERE Id = @id AND HabitId = @habitId";
+                checkCmd.Parameters.AddWithValue("@id", id);
+                checkCmd.Parameters.AddWithValue("@habitId", habit.Id);
+                int exists = Convert.ToInt32(checkCmd.ExecuteScalar());
 
-                if (checkQuery == 0)
+                if (exists == 0)
                 {
-                    Console.WriteLine($"\n\nRecord with Id {recordId} doesn't exist.\n\n");
-                    connection.Close();
-                    Update();
+                    Console.WriteLine("Log not found. Press any key to go back.");
+                    Console.ReadKey();
+                    return;
                 }
 
                 string date = GetDateInput();
+                if (date == null) return;
 
-                int quantity = GetNumberInput("\n\nPlease insert number of glasses or other measure of your choice (no decimals allowed)\n\n");
+                int quantity = GetNumberInput($"Enter new quantity in {habit.Unit}:");
+                if (quantity == -1) return;
 
-                var tableCmd = connection.CreateCommand();
-                tableCmd.CommandText = $"UPDATE drinking_water SET date = @date, quantity = @quantity WHERE Id = @id";
-                tableCmd.Parameters.AddWithValue("@date", date);
-                tableCmd.Parameters.AddWithValue("@quantity", quantity);
-                tableCmd.Parameters.AddWithValue("@id", recordId);
+                var cmd = connection.CreateCommand();
+                cmd.CommandText =
+                    "UPDATE habit_logs SET Date = @date, Quantity = @quantity WHERE Id = @id AND HabitId = @habitId";
+                cmd.Parameters.AddWithValue("@date", date);
+                cmd.Parameters.AddWithValue("@quantity", quantity);
+                cmd.Parameters.AddWithValue("@id", id);
+                cmd.Parameters.AddWithValue("@habitId", habit.Id);
+                cmd.ExecuteNonQuery();
 
-                tableCmd.ExecuteNonQuery();
-
-                connection.Close();
+                Console.WriteLine("Log updated! Press any key to continue.");
+                Console.ReadKey();
             }
         }
+
+        // ─── HELPERS ──────────────────────────────────────────────────────────
+
+        static List<Habits> GetAllHabits()
+        {
+            var habits = new List<Habits>();
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+                var cmd = connection.CreateCommand();
+                cmd.CommandText = "SELECT Id, Name, Unit FROM habits";
+                var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                    habits.Add(new Habits
+                    {
+                        Id = reader.GetInt32(0),
+                        Name = reader.GetString(1),
+                        Unit = reader.GetString(2)
+                    });
+            }
+            return habits;
+        }
+
+        internal static string GetDateInput()
+        {
+            Console.Write("\nPlease insert the date (Format: dd-MM-yy): ");
+            string dateInput = Console.ReadLine();
+
+            if (!DateTime.TryParseExact(dateInput, "dd-MM-yy", new CultureInfo("en-US"),
+                    DateTimeStyles.None, out _))
+            {
+                Console.WriteLine("Invalid date format. Press any key to go back.");
+                Console.ReadKey();
+                return null;
+            }
+
+            return dateInput;
+        }
+
+        internal static int GetNumberInput(string message)
+        {
+            Console.Write(message + " ");
+            if (!int.TryParse(Console.ReadLine(), out int result) || result < 0)
+            {
+                Console.WriteLine("Invalid number. Press any key to go back.");
+                Console.ReadKey();
+                return -1;
+            }
+            return result;
+        }
     }
-    public class DrinkingWater
+
+    public class Habits
     {
         public int Id { get; set; }
+        public string Name { get; set; }
+        public string Unit { get; set; }
+    }
+
+    public class habit_logs
+    {
+        public int ID { get; set; }
+        public int HabitId { get; set; }
         public DateTime Date { get; set; }
         public int Quantity { get; set; }
     }

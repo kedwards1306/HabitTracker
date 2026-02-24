@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "dgSpecHash": "BEsBvqEUGu0=",
+  "dgSpecHash": "tZLH1cJuK0o=",
   "success": true,
   "projectFilePath": "/home/alexeddy/repos/HabitTracker/habit-tracker/habit-tracker.csproj",
   "expectedPackageFiles": [
@@ -10,7 +10,7 @@
     "/home/alexeddy/.nuget/packages/sqlitepclraw.core/2.1.11/sqlitepclraw.core.2.1.11.nupkg.sha512",
     "/home/alexeddy/.nuget/packages/sqlitepclraw.lib.e_sqlite3/2.1.11/sqlitepclraw.lib.e_sqlite3.2.1.11.nupkg.sha512",
     "/home/alexeddy/.nuget/packages/sqlitepclraw.provider.e_sqlite3/2.1.11/sqlitepclraw.provider.e_sqlite3.2.1.11.nupkg.sha512",
-    "/home/alexeddy/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.0/microsoft.aspnetcore.app.ref.10.0.0.nupkg.sha512"
+    "/home/alexeddy/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.3/microsoft.aspnetcore.app.ref.10.0.3.nupkg.sha512"
   ],
   "logs": []
 }
